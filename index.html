@@ -1,0 +1,198 @@
+﻿<!DOCTYPE html>
+<html lang="pa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#000000">
+    <meta name="description" content="Super AMOLED Black Screen">
+    <title>ਵਾਈਟ ਸਕਰੀਨ</title>
+    <link rel="manifest" href="manifest.json">
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+
+        body {
+            background-color: #000000;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            font-family: sans-serif;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            cursor: none; 
+        }
+
+
+        /* 1. ਚਿੱਟੀ ਰੋਸ਼ਨੀ (Base) */
+        #white-bg {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #ffffff;
+            z-index: 1;
+        }
+
+
+        /* 2. ਕਾਲੀ ਪਰਤ (Dimmer) - ਸ਼ੁਰੂ ਵਿੱਚ ਪੂਰੀ ਕਾਲੀ */
+        #dark-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #000000;
+            opacity: 1; /* ਇਹ 1 ਦਾ ਮਤਲਬ ਹੈ ਪੂਰਾ ਕਾਲਾ */
+            z-index: 2;
+            pointer-events: none;
+            will-change: opacity;
+        }
+
+
+        /* 3. ਸਲਾਈਡਰ ਕੰਟੇਨਰ */
+        .slider-wrapper {
+            position: absolute;
+            right: 30px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 60px;
+            height: 70vh;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.5s ease;
+            opacity: 1;
+        }
+
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 70vh;
+            height: 60px;
+            background: transparent;
+            transform: rotate(-90deg);
+            cursor: pointer;
+            outline: none;
+        }
+
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 50px;
+            width: 50px;
+            border-radius: 50%;
+            background: var(--thumb-color, #1a1a1a); /* ਸ਼ੁਰੂ ਵਿੱਚ ਡਾਰਕ */
+            border: 2px solid var(--thumb-border, #333333);
+            box-shadow: 0 0 5px rgba(0,0,0,0.3);
+            transition: background 0.3s, border 0.3s;
+        }
+
+
+        .hidden-controls {
+            opacity: 0 !important;
+            pointer-events: none;
+        }
+
+
+        #hint {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            color: #444; /* ਬਹੁਤ ਮੱਧਮ ਰੰਗ */
+            z-index: 5;
+            font-size: 14px;
+            pointer-events: none;
+            opacity: 0;
+            animation: fadeInOut 4s forwards;
+        }
+
+
+        @keyframes fadeInOut {
+            0% { opacity: 0; }
+            20% { opacity: 1; }
+            80% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+
+    <div id="white-bg"></div>
+    <div id="dark-overlay"></div>
+    <!-- ਹਿੰਟ ਟੈਕਸਟ ਵੀ ਥੋੜ੍ਹਾ ਬਦਲਿਆ ਹੈ -->
+    <div id="hint">ਰੋਸ਼ਨੀ ਵਧਾਉਣ ਲਈ ਸਲਾਈਡਰ ਵਰਤੋ</div>
+
+
+    <div class="slider-wrapper" id="controls">
+        <!-- Value 0 ਕਰ ਦਿੱਤੀ ਹੈ ਤਾਂ ਜੋ ਸ਼ੁਰੂ ਵਿੱਚ ਹਨੇਰਾ ਹੋਵੇ -->
+        <input type="range" id="brightness" min="0" max="100" value="0">
+    </div>
+
+
+    <script>
+        const slider = document.getElementById('brightness');
+        const overlay = document.getElementById('dark-overlay');
+        const controls = document.getElementById('controls');
+        let wakeLock = null;
+        let idleTimer = null;
+
+
+        function updateThumbColor(val) {
+            if (val < 20) {
+                slider.style.setProperty('--thumb-color', '#1a1a1a'); 
+                slider.style.setProperty('--thumb-border', '#333333');
+            } else {
+                slider.style.setProperty('--thumb-color', 'rgba(0, 0, 0, 0.5)');
+                slider.style.setProperty('--thumb-border', '#ffffff');
+            }
+        }
+
+
+        slider.addEventListener('input', (e) => {
+            const val = e.target.value;
+            // 100 = ਚਿੱਟਾ, 0 = ਕਾਲਾ
+            const opacity = (100 - val) / 100;
+            overlay.style.opacity = opacity;
+            
+            updateThumbColor(val);
+            resetIdleTimer();
+            enableWakeLock();
+        });
+
+
+        function resetIdleTimer() {
+            controls.classList.remove('hidden-controls');
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+                controls.classList.add('hidden-controls');
+            }, 2500);
+        }
+
+
+        window.addEventListener('click', resetIdleTimer);
+        window.addEventListener('touchstart', resetIdleTimer);
+        window.addEventListener('mousemove', resetIdleTimer);
+
+
+        async function enableWakeLock() {
+            try {
+                if ('wakeLock' in navigator && !wakeLock) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                }
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(()=>{});
+                }
+            } catch (err) { console.log(err); }
+        }
+
+
+        // ਸ਼ੁਰੂਆਤੀ ਸੈਟਿੰਗ (0 ਵੈਲਯੂ ਲਈ)
+        updateThumbColor(0);
+        resetIdleTimer();
+
+
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js');
+        }
+    </script>
+</body>
+</html>
